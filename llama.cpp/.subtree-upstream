@@ -8,11 +8,11 @@
 # The fields below record exactly where the current content came from, so a
 # build can be traced back to an upstream commit and a b tag (the stable
 # workflow tags images by v* version; the dev workflow needs the b tag).
-tag=b12826
-b_tag=b12826
-commit=8e23278c7c36f4429fb237467d50e2935a91e655
-tag_object=8e23278c7c36f4429fb237467d50e2935a91e655
+tag=b12871
+b_tag=b12871
+commit=8d0323c8562a01918574af3e78bc79432ba7b45c
+tag_object=8d0323c8562a01918574af3e78bc79432ba7b45c
 tag_type=commit
 version=1.1.0
-synced=2026-11-28
-subject=ui: show only the mention label in generated conversation titles (#33205)
+synced=2026-11-30
+subject=vulkan: handle ADD_ID with more tokens than maxComputeWorkGroupCount[1] (#33232)
