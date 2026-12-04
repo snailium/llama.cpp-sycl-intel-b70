@@ -114,6 +114,8 @@ colors:
   action-primary-hover: 'color-mix(in oklch, {colors.action-primary} 90%, transparent)'
   action-danger: '{colors.fill-danger}'
   action-danger-hover: 'color-mix(in oklch, {colors.action-danger} 90%, transparent)'
+  action-danger-secondary: 'color-mix(in oklch, {colors.fill-danger} 8%, transparent)'
+  action-danger-secondary-hover: 'color-mix(in oklch, {colors.fill-danger} 16%, transparent)'
   action-quiet: 'oklch(0.97 0 0 / 0.3)'
   action-quiet-hover: '{colors.neutral-100}'
   action-ghost-hover: 'oklch(0.556 0 0 / 0.1)'
@@ -165,6 +167,8 @@ colors:
   action-primary-hover-dark: 'color-mix(in oklch, {colors.action-primary-dark} 90%, transparent)'
   action-danger-dark: 'color-mix(in oklch, {colors.fill-danger-dark} 58%, transparent)'
   action-danger-hover-dark: 'color-mix(in oklch, {colors.fill-danger-dark} 68%, transparent)'
+  action-danger-secondary-dark: 'color-mix(in oklch, {colors.fill-danger-dark} 12%, transparent)'
+  action-danger-secondary-hover-dark: 'color-mix(in oklch, {colors.fill-danger-dark} 22%, transparent)'
   action-quiet-dark: 'oklch(0.708 0 0 / 0.15)'
   action-quiet-hover-dark: 'oklch(0.708 0 0 / 0.25)'
   action-ghost-hover-dark: 'oklch(0.708 0 0 / 0.1)'
@@ -715,6 +719,9 @@ here; if something really is missing, add it here first.
 - **Sizes:** Tailwind's 4px spacing scale. Icons are Lucide, `size-icon-md` (16px), or
   `size-icon-sm` (14px) in compact controls. Controls are `h-control-sm`, `h-control-md` or
   `h-control-lg` (32, 36, 40px).
+- **Sharing:** anything that shares out of the app (an action, a button, a dialog title) uses
+  one icon, Lucide's `Share`: a box with an arrow leaving it (`SHARE_ICON`). Never `Share2`,
+  the three joined dots.
 - **Surfaces:** one surface utility per element (`card-surface`, `matte-float`, `matte-key`,
   `matte-well`), never raw `shadow-*`, `border-*` and `backdrop-blur-*` combinations.
 - **Tokens:** read a semantic token directly. A component token is only for a value the

@@ -8,11 +8,11 @@
 # The fields below record exactly where the current content came from, so a
 # build can be traced back to an upstream commit and a b tag (the stable
 # workflow tags images by v* version; the dev workflow needs the b tag).
-tag=v1.1.0
-b_tag=b12774
-commit=171527522610996f5f0acf12334e185156ca8f44
-tag_object=bdda03620c7355b4779afa8f78cb86129e9bf408
+tag=v1.1.1
+b_tag=b12977
+commit=1579b02545274244eb159d204218d8dfab37baf0
+tag_object=731c011799cf4944c5655e333ff055c5b6a29902
 tag_type=tag
-version=1.1.0
-synced=2026-11-26
-subject=sync : ggml
+version=1.1.1
+synced=2026-12-04
+subject=llama.cpp : bump version to 1.1.1 (#33672)
