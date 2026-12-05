@@ -1,0 +1,65 @@
+name: Shared docs in sync (dev vs main)
+
+# guards against the drift that cost us six weeks of vision measurements (see
+# 59c8a7355): dev carried a 2026-10-11 snapshot of docs/GOLDEN-CONFIG.md while
+# main corrected the vision projector to the GPU on 2026-10-23. Everything that
+# reads the working tree - the webhook test harness, the agents, us - therefore
+# ran the stale config and nobody noticed, because both branches looked fine.
+#
+# These files are procedure/configuration, not branch artifacts: the two lines
+# ship different images, but they must describe the SAME golden config, or a test
+# result depends on which branch someone happened to be checked out on.
+
+on:
+  push:
+    branches: [dev, main]
+    paths:
+      - 'docs/**'
+  schedule:
+    # Mondays 06:17 UTC - catches drift introduced by a branch-only edit that
+    # the push trigger missed (e.g. a change made before this workflow existed).
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch both branches
+        run: |
+          git fetch --no-tags origin \
+            '+refs/heads/dev:refs/remotes/origin/dev' \
+            '+refs/heads/main:refs/remotes/origin/main'
+
+      - name: Compare shared docs
+        run: |
+          set -u
+          FILES="docs/GOLDEN-CONFIG.md docs/AGENT-TEST-PROMPT.md"
+          fail=0
+          for f in $FILES; do
+            if ! git cat-file -e "origin/dev:$f" 2>/dev/null; then
+              echo "::error::dev is missing $f"; fail=1; continue
+            fi
+            if git diff --quiet origin/main:"$f" origin/dev:"$f"; then
+              echo "ok: $f is identical on dev and main"
+            else
+              echo "::error::$f differs between dev and main"
+              git diff --stat origin/main:"$f" origin/dev:"$f" | tail -1
+              # Bounded so a large rewrite cannot flood the log; the full file is
+              # reachable from either branch if needed.
+              git diff origin/main:"$f" origin/dev:"$f" | head -80
+              fail=1
+            fi
+          done
+          if [ "$fail" -ne 0 ]; then
+            echo
+            echo "These files describe the golden configuration and must be byte-identical" >&2
+            echo "on both branches. Fix by carrying the newer side to the other one:" >&2
+            echo "  git checkout <other-branch> -- docs/GOLDEN-CONFIG.md docs/AGENT-TEST-PROMPT.md" >&2
+            exit 1
+          fi
