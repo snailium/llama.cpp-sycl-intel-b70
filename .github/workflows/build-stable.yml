@@ -60,32 +60,52 @@ jobs:
       # ============================================================
       - name: Resolve newest upstream llama.cpp release tag
         id: upstream
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
+          URL="https://github.com/ggml-org/llama.cpp.git"
           UP="$RUNNER_TEMP/llama-upstream"
           rm -rf "$UP"
-          # Partial clone: we only need tags here. The subtree sync reads the
-          # same clone afterwards, so upstream is fetched once per run.
-          git clone --quiet --filter=blob:none --no-checkout \
-            https://github.com/ggml-org/llama.cpp.git "$UP"
-          git -C "$UP" fetch --quiet --tags --force origin "+refs/tags/*:refs/tags/*"
 
-          # --sort=-creatordate puts the newest tag first, so the first exact
-          # match is the newest release. The scan is a pure-bash loop on
-          # purpose: any pipeline whose reader stops early (`| grep -m1`,
-          # `| head -1`) SIGPIPEs its writer and spams "Broken pipe" into the
-          # log on every run.
-          #
-          # A fnmatch glob such as refs/tags/v[0-9]* cannot replace the regex:
-          # it would also match pre-release tags like v0.7.0-rc1.
-          TAGS=$(git -C "$UP" for-each-ref --sort=-creatordate --format '%(refname:short)' refs/tags)
+          # Cheap path first: a single `git ls-remote` lists tags with no clone.
+          # On 2026-12-18 the partial clone hung on a 300 s TCP timeout to
+          # github.com; reading tag names doesn't need the repository objects.
+          TAGS=""
+          for attempt in 1 2 3; do
+            if TAGS=$(timeout 120 git ls-remote --tags --refs "$URL" 'refs/tags/*' 2>/dev/null); then
+              break
+            fi
+            echo "::warning::ls-remote attempt $attempt failed"
+            TAGS=""
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 20)); fi
+          done
+
           LATEST_V=""
-          while IFS= read -r t; do
-            if [ -z "$LATEST_V" ] && [[ "$t" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then LATEST_V="$t"; fi
-          done <<< "$TAGS"
-          [ -n "$LATEST_V" ] || { echo "::error::upstream has no v* release tag"; exit 1; }
+          if [ -n "$TAGS" ]; then
+            NAMES=$(printf '%s\n' "$TAGS" | awk '{ sub("^refs/tags/", "", $2); print $2 }')
+            LATEST_V=$(printf '%s\n' "$NAMES" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          fi
 
-          echo "upstream_dir=$UP" >> $GITHUB_OUTPUT
+          if [ -z "$LATEST_V" ]; then
+            # Fallback: the original partial clone, now with retries/backoff.
+            for attempt in 1 2 3; do
+              rm -rf "$UP"
+              if timeout 300 git clone --quiet --filter=blob:none --no-checkout "$URL" "$UP" \
+                 && timeout 300 git -C "$UP" fetch --quiet --tags --force origin "+refs/tags/*:refs/tags/*"; then
+                break
+              fi
+              echo "::warning::upstream clone attempt $attempt failed"
+              rm -rf "$UP"
+              if [ "$attempt" -lt 3 ]; then sleep $((attempt * 30)); fi
+            done
+            [ -d "$UP/.git" ] || { echo "::error::could not reach upstream after 3 attempts"; exit 1; }
+            LATEST_V=$(git -C "$UP" for-each-ref --format '%(refname:short)' refs/tags \
+              | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+            echo "upstream_dir=$UP" >> $GITHUB_OUTPUT
+          fi
+
+          [ -n "$LATEST_V" ] || { echo "::error::upstream has no v* release tag"; exit 1; }
           echo "upstream_v=$LATEST_V" >> $GITHUB_OUTPUT
           echo "Upstream newest release: $LATEST_V"
 
@@ -244,7 +264,23 @@ jobs:
           set -e
           REF="${{ steps.upstream.outputs.upstream_v }}"
           echo "Advancing vendored subtree ${{ steps.decide.outputs.current_v }} -> $REF"
-          UPSTREAM_DIR="${{ steps.upstream.outputs.upstream_dir }}" \
+          UP="${{ steps.upstream.outputs.upstream_dir }}"
+          UP="${UP:-$RUNNER_TEMP/llama-upstream}"
+          if [ ! -d "$UP/.git" ]; then
+            rm -rf "$UP"
+            for attempt in 1 2 3; do
+              if timeout 300 git clone --quiet --filter=blob:none --no-checkout \
+                   https://github.com/ggml-org/llama.cpp.git "$UP" \
+                 && timeout 300 git -C "$UP" fetch --quiet --tags --force origin "+refs/tags/*:refs/tags/*"; then
+                break
+              fi
+              echo "::warning::upstream clone attempt $attempt failed"
+              rm -rf "$UP"
+              if [ "$attempt" -lt 3 ]; then sleep $((attempt * 30)); fi
+            done
+            [ -d "$UP/.git" ] || { echo "::error::could not clone upstream for the subtree sync"; exit 1; }
+          fi
+          UPSTREAM_DIR="$UP" \
             scripts/sync-llama-subtree.sh "$REF"
           echo
           echo "Staged change:"

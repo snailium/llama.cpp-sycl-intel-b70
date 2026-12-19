@@ -67,56 +67,90 @@ jobs:
       # ============================================================
       - name: Resolve newest upstream llama.cpp tag
         id: upstream
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
+          URL="https://github.com/ggml-org/llama.cpp.git"
           UP="$RUNNER_TEMP/llama-upstream"
           rm -rf "$UP"
-          # Partial clone: we only need tags and their dates, never file
-          # contents here. The subtree sync reads the same clone afterwards.
-          git clone --quiet --filter=blob:none --no-checkout \
-            https://github.com/ggml-org/llama.cpp.git "$UP"
-          git -C "$UP" fetch --quiet --tags --force origin "+refs/tags/*:refs/tags/*"
 
-          # --sort=-creatordate puts the newest tag first, so the first exact
-          # match of each kind is the newest of that kind.
-          #
-          # The scan is a pure-bash loop on purpose. Any pipeline whose reader
-          # stops early (`| grep -m1`, `| head -1`) SIGPIPEs its writer and
-          # spams "Broken pipe" into the log on every single run. This loop
-          # consumes the whole list, so there is no early exit to signal.
-          #
-          # A fnmatch glob such as refs/tags/b[0-9]* cannot replace the regex:
-          # upstream really does carry the non-numeric tag
-          # b10964-b10964-b29c606, which that glob matches.
-          TAGS=$(git -C "$UP" for-each-ref --sort=-creatordate --format '%(refname:short)' refs/tags)
+          # Cheap path first: one `git ls-remote` lists tags with no clone.
+          # See the stable workflow for the 2026-12-18 clone-timeout incident.
+          TAGS=""
+          for attempt in 1 2 3; do
+            if TAGS=$(timeout 120 git ls-remote --tags --refs "$URL" 'refs/tags/*' 2>/dev/null); then
+              break
+            fi
+            echo "::warning::ls-remote attempt $attempt failed"
+            TAGS=""
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 20)); fi
+          done
+
           LATEST_B=""
           LATEST_V=""
-          while IFS= read -r t; do
-            if [ -z "$LATEST_B" ] && [[ "$t" =~ ^b[0-9]+$ ]]; then LATEST_B="$t"; fi
-            if [ -z "$LATEST_V" ] && [[ "$t" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then LATEST_V="$t"; fi
-          done <<< "$TAGS"
-          [ -n "$LATEST_B" ] || { echo "::error::upstream has no b* tag"; exit 1; }
-          [ -n "$LATEST_V" ] || { echo "::error::upstream has no v* tag"; exit 1; }
-
-          B_DATE=$(git -C "$UP" for-each-ref --format='%(creatordate:unix)' "refs/tags/$LATEST_B")
-          V_DATE=$(git -C "$UP" for-each-ref --format='%(creatordate:unix)' "refs/tags/$LATEST_V")
-          if [ "$V_DATE" -gt "$B_DATE" ]; then
-            IS_RELEASE=true
-          else
-            IS_RELEASE=false
+          if [ -n "$TAGS" ]; then
+            NAMES=$(printf '%s\n' "$TAGS" | awk '{ sub("^refs/tags/", "", $2); print $2 }')
+            LATEST_B=$(printf '%s\n' "$NAMES" | grep -E '^b[0-9]+$' | sort -V | tail -1)
+            LATEST_V=$(printf '%s\n' "$NAMES" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
           fi
 
-          echo "upstream_dir=$UP" >> $GITHUB_OUTPUT
+          # is_release_tag compares the tag dates. Ask the GitHub API for the
+          # two dates (two small requests) instead of cloning for them; the
+          # clone fallback only runs if the API cannot answer.
+          B_DATE=""
+          V_DATE=""
+          if [ -n "$LATEST_B" ] && [ -n "$LATEST_V" ]; then
+            tag_date() {
+              local tag="$1" sha type iso
+              sha=$(gh api "repos/ggml-org/llama.cpp/git/ref/tags/$tag" --jq '.object.sha' 2>/dev/null) || return 1
+              type=$(gh api "repos/ggml-org/llama.cpp/git/ref/tags/$tag" --jq '.object.type' 2>/dev/null) || return 1
+              if [ "$type" = "tag" ]; then
+                iso=$(gh api "repos/ggml-org/llama.cpp/git/tags/$sha" --jq '.tagger.date' 2>/dev/null) || return 1
+              else
+                iso=$(gh api "repos/ggml-org/llama.cpp/commits/$sha" --jq '.commit.committer.date' 2>/dev/null) || return 1
+              fi
+              date -u -d "$iso" +%s
+            }
+            B_DATE=$(tag_date "$LATEST_B" || true)
+            V_DATE=$(tag_date "$LATEST_V" || true)
+          fi
+
+          if [ -z "$B_DATE" ] || [ -z "$V_DATE" ]; then
+            # Fallback: partial clone with retries/backoff.
+            for attempt in 1 2 3; do
+              rm -rf "$UP"
+              if timeout 300 git clone --quiet --filter=blob:none --no-checkout "$URL" "$UP" \
+                 && timeout 300 git -C "$UP" fetch --quiet --tags --force origin "+refs/tags/*:refs/tags/*"; then
+                break
+              fi
+              echo "::warning::upstream clone attempt $attempt failed"
+              rm -rf "$UP"
+              if [ "$attempt" -lt 3 ]; then sleep $((attempt * 30)); fi
+            done
+            [ -d "$UP/.git" ] || { echo "::error::could not reach upstream after 3 attempts"; exit 1; }
+            LATEST_B=$(git -C "$UP" for-each-ref --format '%(refname:short)' refs/tags \
+              | grep -E '^b[0-9]+$' | sort -V | tail -1)
+            LATEST_V=$(git -C "$UP" for-each-ref --format '%(refname:short)' refs/tags \
+              | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+            B_DATE=$(git -C "$UP" for-each-ref --format='%(creatordate:unix)' "refs/tags/$LATEST_B")
+            V_DATE=$(git -C "$UP" for-each-ref --format='%(creatordate:unix)' "refs/tags/$LATEST_V")
+            echo "upstream_dir=$UP" >> $GITHUB_OUTPUT
+          fi
+
+          [ -n "$LATEST_B" ] || { echo "::error::upstream has no b* tag"; exit 1; }
+          [ -n "$LATEST_V" ] || { echo "::error::upstream has no v* tag"; exit 1; }
+          if [ -z "$B_DATE" ] || [ -z "$V_DATE" ]; then
+            echo "::error::could not determine upstream tag dates"; exit 1
+          fi
+
+          if [ "$V_DATE" -gt "$B_DATE" ]; then IS_RELEASE=true; else IS_RELEASE=false; fi
+
           echo "latest_b=$LATEST_B" >> $GITHUB_OUTPUT
           echo "latest_v=$LATEST_V" >> $GITHUB_OUTPUT
           echo "is_release_tag=$IS_RELEASE" >> $GITHUB_OUTPUT
           echo "Upstream newest: b=$LATEST_B ($(date -u -d "@$B_DATE" +%F)), v=$LATEST_V ($(date -u -d "@$V_DATE" +%F)) -> is_release_tag=$IS_RELEASE"
 
-      # ============================================================
-      # Derive the Intel stack from the latest compute-runtime (single
-      # source of truth — its release notes list the exact paired IGC /
-      # level-zero / gmmlib versions).
-      # ============================================================
       - name: Detect latest compute-runtime and derive paired Intel stack
         id: deps
         run: |
@@ -267,12 +301,31 @@ jobs:
       # ============================================================
       - name: Advance vendored subtree to the newest b tag
         id: advance
-        if: steps.decide.outputs.should_advance == 'true'
+        # A pinned tag is synced even when the advance gate says no: the whole
+        # point of pin_b_tag is to build a tree other than the newest one.
+        if: steps.decide.outputs.should_advance == 'true' || inputs.pin_b_tag != ''
         run: |
           set -e
-          REF="${{ steps.upstream.outputs.latest_b }}"
+          REF="${{ inputs.pin_b_tag || steps.upstream.outputs.latest_b }}"
+          [ -n "${{ inputs.pin_b_tag }}" ] && echo "::warning::vendored subtree PINNED to $REF for an A/B run"
           echo "Advancing vendored subtree ${{ steps.decide.outputs.current_b }} -> $REF"
-          UPSTREAM_DIR="${{ steps.upstream.outputs.upstream_dir }}" \
+          UP="${{ steps.upstream.outputs.upstream_dir }}"
+          UP="${UP:-$RUNNER_TEMP/llama-upstream}"
+          if [ ! -d "$UP/.git" ]; then
+            rm -rf "$UP"
+            for attempt in 1 2 3; do
+              if timeout 300 git clone --quiet --filter=blob:none --no-checkout \
+                   https://github.com/ggml-org/llama.cpp.git "$UP" \
+                 && timeout 300 git -C "$UP" fetch --quiet --tags --force origin "+refs/tags/*:refs/tags/*"; then
+                break
+              fi
+              echo "::warning::upstream clone attempt $attempt failed"
+              rm -rf "$UP"
+              if [ "$attempt" -lt 3 ]; then sleep $((attempt * 30)); fi
+            done
+            [ -d "$UP/.git" ] || { echo "::error::could not clone upstream for the subtree sync"; exit 1; }
+          fi
+          UPSTREAM_DIR="$UP" \
             scripts/sync-llama-subtree.sh "$REF"
           echo
           echo "Staged change:"
