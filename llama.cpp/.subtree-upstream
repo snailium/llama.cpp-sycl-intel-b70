@@ -8,11 +8,11 @@
 # The fields below record exactly where the current content came from, so a
 # build can be traced back to an upstream commit and a b tag (the stable
 # workflow tags images by v* version; the dev workflow needs the b tag).
-tag=b13562
-b_tag=b13562
-commit=d0a75b311e636c2aee571ba7ef0b555a60370523
-tag_object=d0a75b311e636c2aee571ba7ef0b555a60370523
+tag=b13719
+b_tag=b13719
+commit=525dba5653262812d0a607e9ef1d81a9c74a2fee
+tag_object=525dba5653262812d0a607e9ef1d81a9c74a2fee
 tag_type=commit
 version=1.2.0
-synced=2026-12-21
-subject=opencl: spread the decode GEMV workgroups over the resident slots (#35326)
+synced=2026-12-26
+subject=sycl: wrap the sequence index in the FA mask scan for shared masks (#35355)
