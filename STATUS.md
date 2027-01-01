@@ -28,7 +28,7 @@ These track the latest `intel/compute-runtime` release and its **documented pair
 | Level Zero | `1.32.0` |
 | igdgmm | `22.10.0` |
 | Device arch | `bmg-g31` (AOT) |
-| GGML_SYCL_F16 | `ON` |
+| GGML_SYCL_OPT_BY_F16 | `1` (runtime; v1.3.0 removed the compile-time `GGML_SYCL_F16` option, upstream runtime default is `0`) |
 | GGML_SYCL_DNN (oneDNN / XMX SDPA) | `ON` |
 | Web UI build | `OFF` by default (`BUILD_WEBUI=0`), enabled via `--build-arg BUILD_WEBUI=1` |
 

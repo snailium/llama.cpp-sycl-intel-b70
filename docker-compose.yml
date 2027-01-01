@@ -57,7 +57,7 @@ services:
     #   target: server
     #   args:
     #     ONEAPI_VERSION: "2026.1.2-devel-ubuntu26.04"
-    #     GGML_SYCL_F16: "ON"
+    #     GGML_SYCL_OPT_BY_F16: "1"
     #     GGML_SYCL_DEVICE_ARCH: "bmg-g31"
     container_name: ${B70_NAME:-b70-llama}
     # Deliberately "no": after a host/PCIe event the GPU container must be started
@@ -75,6 +75,9 @@ services:
       - ONEAPI_DEVICE_SELECTOR=level_zero:0   # pin to the discrete GPU
       - SYCL_CACHE_PERSISTENT=0               # mandatory: =1 SIGSEGVs on Xe2 during the first JIT
       - ZES_ENABLE_SYSMAN=1
+      # v1.3.0+ fp16/XMX GEMM gate: upstream default is 0 (no compile-time GGML_SYCL_F16 anymore);
+      # without this the oneDNN fp16 / XMX dequant-GEMM prefill paths stay off.
+      - GGML_SYCL_OPT_BY_F16=1
       # GGML_SYCL_FA_ONEDNN is intentionally unset: the source default is 1 (XMX oneDNN SDPA).
 
       # --- logging ----------------------------------------------------------

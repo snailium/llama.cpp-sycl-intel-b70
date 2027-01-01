@@ -36,7 +36,7 @@ docker build \
   -t llama.cpp-sycl-b70:server \
   -f .devops/intel.Dockerfile \
   --build-arg ONEAPI_VERSION=2026.1.2-devel-ubuntu26.04 \
-  --build-arg GGML_SYCL_F16=ON \
+  --build-arg GGML_SYCL_OPT_BY_F16=1 \
   --build-arg GGML_SYCL_DEVICE_ARCH=bmg-g31 \
   .
 ```
@@ -222,7 +222,6 @@ cmake -B build \
   -DGGML_SYCL=ON \
   -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icpx \
   -DGGML_SYCL_DEVICE_ARCH=bmg-g31 \
-  -DGGML_SYCL_F16=ON \
   -DGGML_SYCL_DNN=ON \
   -DDNNL_ROOT=/opt/intel/oneapi/dnnl/latest \
   -DGGML_BACKEND_DL=ON

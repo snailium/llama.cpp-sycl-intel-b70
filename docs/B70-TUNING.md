@@ -26,7 +26,7 @@ sycl-ls
 ## 2. Key build options (already set in `.devops/intel.Dockerfile`)
 
 - `-DGGML_SYCL=ON`
-- `-DGGML_SYCL_F16=ON`
+- `-DGGML_SYCL_F16` was **removed in v1.3.0** (it is a runtime switch now: `GGML_SYCL_OPT_BY_F16=1`; the old `-DGGML_SYCL_F16=ON` build option is a no-op). The Dockerfile bakes `GGML_SYCL_OPT_BY_F16=1` into the runtime stage.
 - `-DGGML_SYCL_DEVICE_ARCH=bmg-g31` ← **very important for B70**
 - `-DGGML_BACKEND_DL=ON`
 - **No** `GGML_SYCL_DISABLE_OPT`
@@ -39,6 +39,7 @@ The AOT flag (`bmg-g31`) pre-compiles kernels for Battlemage and avoids JIT/SIGS
 export ONEAPI_DEVICE_SELECTOR=level_zero:0
 export SYCL_CACHE_PERSISTENT=0     # Xe2 + 2026 oneAPI SIGSEGVs with =1 on first JIT
 export ZES_ENABLE_SYSMAN=1
+export GGML_SYCL_OPT_BY_F16=1      # v1.3.0+: fp16/XMX GEMM gate (upstream default 0; costs ~1.6-1.8x prefill if off)
 # Do NOT set GGML_SYCL_DISABLE_OPT (large SYCL perf loss)
 ```
 

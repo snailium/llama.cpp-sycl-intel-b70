@@ -402,6 +402,7 @@ jobs:
             IGDGMM_VERSION=${{ steps.deps.outputs.latest_igdgmm }}
             BUILD_WEBUI=0
             GGML_SYCL_F16=ON
+            GGML_SYCL_OPT_BY_F16=1
             GGML_SYCL_DEVICE_ARCH=bmg-g31
           cache-from: type=gha
           cache-to: type=gha,mode=max

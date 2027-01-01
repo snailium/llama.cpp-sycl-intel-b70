@@ -72,6 +72,9 @@ USE_SAMPLING_FLAGS=${USE_SAMPLING_FLAGS:-0}
 export ONEAPI_DEVICE_SELECTOR=level_zero:0   # pin to the discrete GPU
 export SYCL_CACHE_PERSISTENT=0               # mandatory: =1 SIGSEGVs on Xe2 during the first JIT
 export ZES_ENABLE_SYSMAN=1                   # sysman queries (memory / utilisation)
+# v1.3.0+ runtime fp16/XMX gate (replaces the removed compile-time GGML_SYCL_F16);
+# upstream default is 0, which costs ~1.6-1.8x prefill.
+export GGML_SYCL_OPT_BY_F16=1
 # GGML_SYCL_FA_ONEDNN defaults to 1 in the source (XMX oneDNN SDPA prefill path).
 # Export GGML_SYCL_FA_ONEDNN=0 only to A/B the XMX path off.
 

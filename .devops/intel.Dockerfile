@@ -66,7 +66,10 @@ ARG IGC_VERSION_FULL
 ARG IGDGMM_VERSION
 
 # Feature toggles - KEEP ENABLED for best perf on B70
-ARG GGML_SYCL_F16=ON
+# v1.3.0 removed the compile-time GGML_SYCL_F16 option; fp16/XMX is selected at
+# runtime by GGML_SYCL_OPT_BY_F16 (upstream default 0). The runtime base stage
+# below bakes it to 1 by default; pass --build-arg GGML_SYCL_OPT_BY_F16=0 to
+# opt out.
 ARG GGML_SYCL_DEVICE_ARCH=bmg-g31   # Critical for Battlemage AOT kernels, avoids JIT SIGSEGV
 
 # Install tools needed for AOT (ocloc + IGC + level-zero) using versions from build-args
@@ -108,11 +111,9 @@ COPY --from=web /app/tools/ui/dist/ tools/ui/dist/
 # Build with SYCL + dynamic backends + all CPU variants.
 # NO GGML_SYCL_DISABLE_OPT (that hurts plain llama.cpp SYCL perf)
 # Explicit device arch for B70/Battlemage pre-compilation (AOT)
-RUN if [ "${GGML_SYCL_F16}" = "ON" ]; then \
-        echo "GGML_SYCL_F16 is set" \
-        && export OPT_SYCL_F16="-DGGML_SYCL_F16=ON"; \
-    fi && \
-    echo "Building with dynamic libs + Battlemage AOT (bmg-g31)" && \
+# v1.3.0: GGML_SYCL_F16 is no longer a CMake option; fp16 is a runtime switch
+# (see ARG/ENV GGML_SYCL_OPT_BY_F16 in the base stage).
+RUN echo "Building with dynamic libs + Battlemage AOT (bmg-g31)" && \
     cmake -S llama.cpp -B build \
       -DGGML_NATIVE=OFF \
       -DGGML_SYCL=ON \
@@ -123,8 +124,7 @@ RUN if [ "${GGML_SYCL_F16}" = "ON" ]; then \
       -DLLAMA_BUILD_TESTS=OFF \
       -DGGML_SYCL_DEVICE_ARCH=${GGML_SYCL_DEVICE_ARCH} \
       -DGGML_SYCL_DNN=ON \
-      -DDNNL_ROOT=/opt/intel/oneapi/dnnl/latest \
-      ${OPT_SYCL_F16} && \
+      -DDNNL_ROOT=/opt/intel/oneapi/dnnl/latest && \
     cmake --build build --config Release -j$(nproc)
 
 RUN mkdir -p /app/lib && \
@@ -153,6 +153,7 @@ ARG COMPUTE_RUNTIME_VERSION_FULL
 ARG IGDGMM_VERSION
 ARG LEVEL_ZERO_VERSION
 ARG LEVEL_ZERO_UBUNTU_VERSION
+ARG GGML_SYCL_OPT_BY_F16=1
 
 ARG BUILD_DATE=N/A
 ARG APP_VERSION=N/A
@@ -166,6 +167,9 @@ LABEL org.opencontainers.image.created=$BUILD_DATE \
       org.opencontainers.image.description="LLM inference in C/C++ - updated SYCL stack for Battlemage B70" \
       org.opencontainers.image.url=$IMAGE_URL \
       org.opencontainers.image.source=$IMAGE_SOURCE
+
+# v1.3.0+ runtime fp16/XMX gate (replaces the removed GGML_SYCL_F16 compile option).
+ENV GGML_SYCL_OPT_BY_F16=${GGML_SYCL_OPT_BY_F16}
 
 
 # Install the driver stack. apt-get (not raw dpkg) tolerates packages the base
