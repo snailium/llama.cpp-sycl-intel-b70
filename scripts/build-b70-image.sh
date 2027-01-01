@@ -17,9 +17,11 @@ docker build \
   -f .devops/intel.Dockerfile \
   --build-arg ONEAPI_VERSION=2026.1.2-devel-ubuntu26.04 \
   --build-arg GGML_SYCL_F16=ON \
+  --build-arg GGML_SYCL_OPT_BY_F16=1 \
   --build-arg GGML_SYCL_DEVICE_ARCH=bmg-g31 \
   .
 
 echo "Done: ${TAG}"
 echo "Test with:"
-echo "  docker run --rm -it --device /dev/dri/renderD128:/dev/dri/renderD128 -v \$PWD/models:/models -p 8080:8080 ${TAG} --help"
+echo "  docker run --rm -it --device /dev/dri/renderD128:/dev/dri/renderD128 -v \$PWD/models:/models -p 8080:8080 -e GGML_SYCL_OPT_BY_F16=1 ${TAG} --help"
+echo "Note: pre-v1.3 trees use the compile-time GGML_SYCL_F16=ON; v1.3.0+ needs runtime GGML_SYCL_OPT_BY_F16=1 (upstream default 0; this image bakes 1)."

@@ -13,6 +13,7 @@ CTX=${CTX:-131072}
 export ONEAPI_DEVICE_SELECTOR=level_zero:0
 export SYCL_CACHE_PERSISTENT=0
 export ZES_ENABLE_SYSMAN=1
+export GGML_SYCL_OPT_BY_F16=1   # v1.3.0+ fp16/XMX gate (ignored on the current v1.2 tree; upstream default 0)
 
 exec llama-server \
   -m "$MODEL" \

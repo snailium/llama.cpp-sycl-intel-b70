@@ -26,7 +26,7 @@ records the digest it moved, and the test report records the digest it tested.
 | Image | `ghcr.io/snailium/llama.cpp-sycl-intel-b70/llama-sycl-b70:latest` |
 | Role | the tested-bits pointer we deploy; `:stable` is the stable-channel alias of the same promote |
 | Pin it per run | published: `docker buildx imagetools inspect …:latest` → `Digest:` · running: `docker inspect <container> --format '{{.Image}}'` |
-| oneDNN / XMX | `-DGGML_SYCL_DNN=ON`; `libdnnl.so.3` linked; runtime gate `GGML_SYCL_FA_ONEDNN` **defaults to 1** |
+| oneDNN / XMX | `-DGGML_SYCL_DNN=ON`; `libdnnl.so.3` linked; runtime gates `GGML_SYCL_FA_ONEDNN` (default 1) and `GGML_SYCL_OPT_BY_F16` (v1.3.0+, must be set to `1` — see §2) |
 | Entrypoint | `/app/llama-server` (image default — **never override it**) |
 | llama.cpp / Intel stack | **read them off the image**, do not assume: `libllama.so.*`, and `dpkg -l | grep -E 'intel-opencl-icd\|libze-intel-gpu1\|intel-igc'` |
 
@@ -89,6 +89,7 @@ docker run -d --name b70-llama-golden \
   -e ONEAPI_DEVICE_SELECTOR=level_zero:0 \
   -e SYCL_CACHE_PERSISTENT=0 \
   -e ZES_ENABLE_SYSMAN=1 \
+  -e GGML_SYCL_OPT_BY_F16=1 \
   $(sed 's/^/  -e /' <server-env — see §3>) \
   --restart no \
   <image>
@@ -98,8 +99,9 @@ There is no `command:` — every server parameter is an `LLAMA_ARG_*` environmen
 variable (§3). Use `docker-compose.yml` or `examples/qwen27b-server.sh`, both of
 which already do this.
 
-The one **non-`LLAMA_ARG_*`** variable is `DEBUG_FLAG` (see §2.1) — it exists
-because `-v` has no environment-variable mapping upstream.
+The **non-`LLAMA_ARG_*`** variables are `GGML_SYCL_OPT_BY_F16` (see §2) and
+`DEBUG_FLAG` (see §2.1) — the latter exists because `-v` has no
+environment-variable mapping upstream.
 
 | Setting | Value | Why |
 |---|---|---|
@@ -109,9 +111,15 @@ because `-v` has no environment-variable mapping upstream.
 | `ONEAPI_DEVICE_SELECTOR` | `level_zero:0` | pin to the discrete GPU (host also has an AMD iGPU) |
 | `SYCL_CACHE_PERSISTENT` | `0` | **mandatory** — `1` SIGSEGVs on Xe2 during first JIT |
 | `ZES_ENABLE_SYSMAN` | `1` | sysman queries (memory/utilisation) |
+| `GGML_SYCL_OPT_BY_F16` | `1` | **v1.3.0+ fp16/XMX gate.** Upstream v1.3.0 removed the compile-time `GGML_SYCL_F16` option (the `--build-arg GGML_SYCL_F16=ON` is now a no-op) and made fp16 opt-in at runtime via `GGML_SYCL_OPT_BY_F16`, default **0**. With `0`, the oneDNN fp16 GEMM and XMX dequant-GEMM paths are off: measured V1 prefill 254.6–267.6 tok/s vs **431.3 tok/s** with `1` (v1.2.0 baseline 471.6); decode is unaffected. The current `v1.3.0` image was built before the Dockerfile baked this default, so pass it explicitly; future builds bake `GGML_SYCL_OPT_BY_F16=1` into the image. Pre-v1.3 images ignore it (they used the compile-time flag). |
 | `GGML_SYCL_FA_ONEDNN` | *unset* (defaults to `1`) | XMX SDPA path; only set it explicitly to force `0` for A/B |
 | `DEBUG_FLAG` | `""` default; set `-v` to enable verbose logging | see §2.1 — the only way to get `-v` into argv from the environment |
 | `--restart` | `no` | deliberate: GPU containers must be brought up consciously after host/PCIe events |
+
+⚠️ **v1.3.0 build-flag change:** upstream deleted the `GGML_SYCL_F16` CMake option and
+replaced it with the runtime `GGML_SYCL_OPT_BY_F16` (default 0). The old
+`--build-arg GGML_SYCL_F16=ON` is silently ignored. Set the runtime env above; the
+updated `.devops/intel.Dockerfile` also bakes `GGML_SYCL_OPT_BY_F16=1` into the image.
 
 ### 2.1 `DEBUG_FLAG` — how `-v` reaches the binary
 

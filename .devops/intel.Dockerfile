@@ -66,6 +66,10 @@ ARG IGC_VERSION_FULL
 ARG IGDGMM_VERSION
 
 # Feature toggles - KEEP ENABLED for best perf on B70
+# PRE-v1.3 TREE: GGML_SYCL_F16 is still a compile-time option here (the vendored
+# tree is v1.2.0-dev). Upstream v1.3.0 removed it and switched to the runtime
+# GGML_SYCL_OPT_BY_F16 (default 0); the base stage below bakes it to 1 so the
+# next dev sync forward keeps fp16/XMX enabled.
 ARG GGML_SYCL_F16=ON
 ARG GGML_SYCL_DEVICE_ARCH=bmg-g31   # Critical for Battlemage AOT kernels, avoids JIT SIGSEGV
 
@@ -169,6 +173,7 @@ ARG COMPUTE_RUNTIME_VERSION_FULL
 ARG IGDGMM_VERSION
 ARG LEVEL_ZERO_VERSION
 ARG LEVEL_ZERO_UBUNTU_VERSION
+ARG GGML_SYCL_OPT_BY_F16=1
 
 ARG BUILD_DATE=N/A
 ARG APP_VERSION=N/A
@@ -182,6 +187,10 @@ LABEL org.opencontainers.image.created=$BUILD_DATE \
       org.opencontainers.image.description="LLM inference in C/C++ - updated SYCL stack for Battlemage B70" \
       org.opencontainers.image.url=$IMAGE_URL \
       org.opencontainers.image.source=$IMAGE_SOURCE
+
+# v1.3.0+ runtime fp16/XMX gate (ignored by the current v1.2 tree; kept as the
+# default for the next sync). Replaces the removed GGML_SYCL_F16 compile option.
+ENV GGML_SYCL_OPT_BY_F16=${GGML_SYCL_OPT_BY_F16}
 
 
 # Install the driver stack. apt-get (not raw dpkg) tolerates packages the base

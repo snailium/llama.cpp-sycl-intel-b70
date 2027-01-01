@@ -24,7 +24,7 @@ sycl-ls
 ## 2. Key build options (already set in our Dockerfile)
 
 - `-DGGML_SYCL=ON`
-- `-DGGML_SYCL_F16=ON` (default in this image)
+- `-DGGML_SYCL_F16=ON` (still used by this v1.2 tree; **v1.3.0 removed the option** — on v1.3+ trees use runtime `GGML_SYCL_OPT_BY_F16=1` instead, and the Dockerfile bakes it to 1)
 - `-DGGML_SYCL_DEVICE_ARCH=bmg-g31` ← **Very important for B70**
 - `-DGGML_BACKEND_DL=ON`
 - No `GGML_SYCL_DISABLE_OPT`
@@ -37,6 +37,7 @@ The AOT flag pre-compiles kernels for Battlemage and greatly reduces cold-start 
 export ONEAPI_DEVICE_SELECTOR=level_zero:0
 export SYCL_CACHE_PERSISTENT=0     # Xe2 + 2026 oneAPI has a known SIGSEGV with =1 on first JIT
 export ZES_ENABLE_SYSMAN=1
+export GGML_SYCL_OPT_BY_F16=1      # v1.3.0+ fp16/XMX GEMM gate (upstream default 0; ignored by this v1.2 tree)
 # export GGML_SYCL_DISABLE_OPT=1   # NEVER for plain llama.cpp SYCL (50%+ perf loss)
 ```
 
@@ -121,4 +122,3 @@ See also `benchmark/B70_gpu_dropout_20260821.md` for detailed incident log and m
 
 **Multi-GPU / known issues note (from upstream):**
 At the time of this image, 26.x compute-runtime had a known issue with certain multi-GPU setups (see ggml-org/llama.cpp#21747).
-
