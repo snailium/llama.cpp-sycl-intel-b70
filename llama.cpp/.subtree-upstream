@@ -8,11 +8,11 @@
 # The fields below record exactly where the current content came from, so a
 # build can be traced back to an upstream commit and a b tag (the stable
 # workflow tags images by v* version; the dev workflow needs the b tag).
-tag=b13719
-b_tag=b13719
-commit=525dba5653262812d0a607e9ef1d81a9c74a2fee
-tag_object=525dba5653262812d0a607e9ef1d81a9c74a2fee
+tag=b13897
+b_tag=b13897
+commit=1642219b9d39a152f273ed18627efc509affa075
+tag_object=1642219b9d39a152f273ed18627efc509affa075
 tag_type=commit
-version=1.2.0
-synced=2026-12-26
-subject=sycl: wrap the sequence index in the FA mask scan for shared masks (#35355)
+version=1.3.0
+synced=2027-01-02
+subject=gguf-py : check all four tensor dimensions in the PTQ1_0 CLI round trip (#36525)
